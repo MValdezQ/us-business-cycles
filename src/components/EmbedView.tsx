@@ -182,11 +182,12 @@ export default function EmbedView({
         </div>
 
         <div className="embed-controls-row">
-          {/* Representation Selector */}
-          <div className="chips">
+          <div className="embed-control-group chips" role="group" aria-labelledby="embed-view-label">
+            <span className="embed-control-label" id="embed-view-label">View</span>
             <button
               type="button"
               className={`chip chip-sm ${rep === 'detrend' ? 'on' : ''}`}
+              aria-pressed={rep === 'detrend'}
               onClick={() => setRep('detrend')}
             >
               Trend Overlay
@@ -194,6 +195,7 @@ export default function EmbedView({
             <button
               type="button"
               className={`chip chip-sm ${rep === 'cycle' ? 'on' : ''}`}
+              aria-pressed={rep === 'cycle'}
               onClick={() => setRep('cycle')}
             >
               HP Cycle
@@ -201,6 +203,7 @@ export default function EmbedView({
             <button
               type="button"
               className={`chip chip-sm ${rep === 'level' ? 'on' : ''}`}
+              aria-pressed={rep === 'level'}
               onClick={() => setRep('level')}
             >
               Level
@@ -209,10 +212,12 @@ export default function EmbedView({
 
           {/* Scale Toggle (if quantity) */}
           {meta.perCapitaApplicable && rep !== 'cycle' && (
-            <div className="chips">
+            <div className="embed-control-group chips" role="group" aria-labelledby="embed-scale-label">
+              <span className="embed-control-label" id="embed-scale-label">Scale</span>
               <button
                 type="button"
                 className={`chip chip-sm ${scale === 'per_capita' ? 'on' : ''}`}
+                aria-pressed={scale === 'per_capita'}
                 onClick={() => setScale('per_capita')}
               >
                 Per-Capita
@@ -220,6 +225,7 @@ export default function EmbedView({
               <button
                 type="button"
                 className={`chip chip-sm ${scale === 'aggregate' ? 'on' : ''}`}
+                aria-pressed={scale === 'aggregate'}
                 onClick={() => setScale('aggregate')}
               >
                 Aggregate
@@ -227,13 +233,14 @@ export default function EmbedView({
             </div>
           )}
 
-          {/* Sample Selector */}
-          <div className="chips">
+          <div className="embed-control-group chips" role="group" aria-labelledby="embed-sample-label">
+            <span className="embed-control-label" id="embed-sample-label">Sample</span>
             {SAMPLE_ORDER.map((s) => (
               <button
                 key={s}
                 type="button"
                 className={`chip chip-sm ${sampleId === s ? 'on' : ''}`}
+                aria-pressed={sampleId === s}
                 onClick={() => setSampleId(s)}
               >
                 {artifact.sample_definitions[s].name.replace('Sample ', '').replace('Sample', '')}
@@ -243,13 +250,14 @@ export default function EmbedView({
         </div>
       </header>
 
-      {/* Series Picker Quick Bar */}
-      <div className="embed-series-bar">
+      <div className="embed-series-bar" role="group" aria-labelledby="embed-variable-label">
+        <span className="embed-control-label" id="embed-variable-label">Variable</span>
         {SERIES_ORDER.map((id) => (
           <button
             key={id}
             type="button"
             className={`chip chip-xs ${seriesId === id ? 'on' : ''}`}
+            aria-pressed={seriesId === id}
             onClick={() => setSeriesId(id)}
           >
             {SERIES_LABELS_FULL[id].short}
