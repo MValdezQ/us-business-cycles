@@ -15,15 +15,22 @@ import { SampleSelector, SeriesSelector } from './components/Selectors';
 
 type Route = 'overview' | 'visualizations' | 'facts' | 'longrun' | 'moments' | 'leadlag' | 'methodology' | 'embed';
 
-const ROUTES: { id: Route; label: string }[] = [
-  { id: 'overview', label: 'Start Here' },
-  { id: 'visualizations', label: 'Visualizations' },
+type SectionLink = { id: Route; label: string };
+const CYCLE_LINKS: SectionLink[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'visualizations', label: 'Explore' },
   { id: 'facts', label: 'Stylized Facts' },
-  { id: 'longrun', label: 'Long Run' },
-  { id: 'moments', label: 'Moments Table' },
-  { id: 'leadlag', label: 'Lead / Lag Dynamics' },
-  { id: 'methodology', label: 'Methodology & Provenance' },
 ];
+const DATA_LINKS: SectionLink[] = [
+  { id: 'moments', label: 'Moments' },
+  { id: 'leadlag', label: 'Lead/Lag' },
+  { id: 'methodology', label: 'Sources & Methods' },
+];
+const SECTIONS = [
+  { id: 'overview', label: 'Business Cycle', links: CYCLE_LINKS },
+  { id: 'longrun', label: 'Long Run', links: [] },
+  { id: 'moments', label: 'Data & Methods', links: DATA_LINKS },
+] as const;
 
 interface RouteInfo {
   route: Route;
@@ -79,10 +86,10 @@ function parseHashLocation(): RouteInfo {
     return { route: 'facts', isEmbed: false };
   }
 
-  const matched = ROUTES.find((r) => r.id === path);
+  const matched = [...CYCLE_LINKS, ...DATA_LINKS].find((r) => r.id === path);
   const panelParam = params.get('panel');
   return {
-    route: (matched?.id ?? 'overview') as Route,
+    route: path === 'longrun' ? 'longrun' : matched?.id ?? 'overview',
     isEmbed: false,
     panel: isLongRunPanel(panelParam) ? panelParam : undefined,
   };
@@ -142,11 +149,6 @@ export default function App() {
     return () => { observer.disconnect(); window.removeEventListener('message', receive); };
   }, [routeInfo.isEmbed, artifact, error]);
 
-  const go = (r: Route) => {
-    window.location.hash = `#/${r}`;
-    setRouteInfo({ route: r, isEmbed: false });
-  };
-
   if (error) {
     return (
       <div className={routeInfo.isEmbed ? 'embed-root' : 'app'}>
@@ -197,11 +199,11 @@ export default function App() {
 
   // --- STANDALONE FULL PRODUCT MODE ---
   const route = routeInfo.route;
+  const section = SECTIONS.find((s) => route === s.id || s.links.some((link) => link.id === route));
   const sample = artifact.sample_definitions[sampleId];
   const moments = artifact.sample_results[sampleId].moments;
   const consumption = moments.find((m) => m.series_id === 'log_C_pc')!;
   const investment = moments.find((m) => m.series_id === 'log_I_pc')!;
-  const hours = moments.find((m) => m.series_id === 'log_hours_pc')!;
 
   return (
     <div className="app">
@@ -210,57 +212,39 @@ export default function App() {
         <div className="masthead-top">
           <div>
             <h1>What the U.S. Business Cycle Looks Like</h1>
-            <p className="subtitle">
-              An interactive look at U.S. Business Cycle facts
-            </p>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
         <nav className="tabs" aria-label="Sections">
-          {ROUTES.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              className={`tab${route === r.id ? ' on' : ''}`}
-              aria-current={route === r.id ? 'page' : undefined}
-              onClick={() => go(r.id)}
-            >
-              {r.label}
-            </button>
+          {SECTIONS.map((s) => (
+            <a key={s.id} href={`#/${s.id}`} className={`tab${section?.id === s.id ? ' on' : ''}`}
+              aria-current={section?.id === s.id ? (route === s.id ? 'page' : 'true') : undefined}>
+              {s.label}
+            </a>
           ))}
         </nav>
+        {route !== 'overview' && !!section?.links.length && (
+          <nav className="section-links" aria-label={`${section.label} views`}>
+            {section.links.map((link) => (
+              <a key={link.id} href={`#/${link.id}`} aria-current={route === link.id ? 'page' : undefined}>
+                {link.label}
+              </a>
+            ))}
+          </nav>
+        )}
       </header>
 
       {/* Main Views */}
       <main>
         {route === 'overview' && (
-          <section className="stack">
-            <div className="panel">
-              <h2>Three patterns in the U.S. business cycle</h2>
-              <p>Start with how spending and hours move around their trends. Change the sample to see how the patterns differ across periods.</p>
-              <SampleSelector artifact={artifact} value={sampleId} onChange={setSampleId} />
-            </div>
-            <div className="claims">
-              <article className="claim-card">
-                <h3>Consumption and output</h3>
-                <p className="stat-line"><span className="stat-name">Relative cyclical volatility</span><strong className="stat-value">{fmt(consumption.rel_std_dev, 2)}×</strong></p>
-                <p>Consumption fluctuates {consumption.rel_std_dev < 1 ? 'less' : consumption.rel_std_dev > 1 ? 'more' : 'as much'} than output in this sample. Its cyclical standard deviation is {fmt(consumption.rel_std_dev, 2)} times output’s.</p>
-              </article>
-              <article className="claim-card">
-                <h3>Investment and output</h3>
-                <p className="stat-line"><span className="stat-name">Relative cyclical volatility</span><strong className="stat-value">{fmt(investment.rel_std_dev, 2)}×</strong></p>
-                <p>Investment fluctuates {investment.rel_std_dev > 1 ? 'more' : investment.rel_std_dev < 1 ? 'less' : 'as much'} than output in this sample. Its cyclical standard deviation is {fmt(investment.rel_std_dev, 2)} times output’s.</p>
-              </article>
-              <article className="claim-card">
-                <h3>Hours and output</h3>
-                <p className="stat-line"><span className="stat-name">Correlation of cyclical deviations</span><strong className="stat-value">{fmt(hours.corr_y, 2)}</strong></p>
-                <p>Hours and output have a {hours.corr_y > 0 ? 'positive' : hours.corr_y < 0 ? 'negative' : 'zero'} correlation in this sample. Hours have {fmt(hours.rel_std_dev, 2)} times output’s cyclical standard deviation.</p>
-              </article>
-            </div>
-            <div className="panel chart-panel">
-              <h3>Output, consumption, and investment around their trends</h3>
-              <p className="muted">{sample.name} · {quarterLabel(sample.start)}–{quarterLabel(sample.end)}. Above zero means above the estimated trend; below zero means below it.</p>
+          <section className="panel chart-panel cycle-overview">
+              <div className="overview-head">
+                <div>
+                  <h2>Output, consumption, and investment around trend</h2>
+                  <p>In this sample, investment was <strong>{fmt(investment.rel_std_dev, 2)}×</strong> as volatile as output; consumption was <strong>{fmt(consumption.rel_std_dev, 2)}×</strong>.</p>
+                </div>
+                <SampleSelector artifact={artifact} value={sampleId} onChange={setSampleId} />
+              </div>
               <TimeSeriesChart
                 slices={(['log_Y_pc', 'log_C_pc', 'log_I_pc'] as const).map((id) => {
                   const slice = getCycleSlice(artifact, id, sampleId);
@@ -270,12 +254,11 @@ export default function App() {
                 zeroLine
                 height={320}
               />
-              <p className="footnote">Quantities are per civilian adult (age 16+). Consumption is a constructed measure: nominal nondurables and services deflated with the GDP deflator, not official BEA real consumption. Investment includes consumer durables. These are descriptive comparisons, not statistical tests or causal evidence.</p>
-              <p className="footnote">HP trends are estimated separately within each sample. They are especially sensitive near the endpoints; recent deviations can change as new data arrive. The estimated cycle is not a recession chronology.</p>
-              <button type="button" className="inspect" onClick={() => go('visualizations')}>Explore log levels, trends, and cycles →</button>
-              {' · '}
-              <button type="button" className="inspect" onClick={() => go('moments')}>See all moments →</button>
-            </div>
+              <div className="overview-actions">
+                <a className="overview-primary" href="#/visualizations">Explore the series →</a>
+                <a href="#/facts">Stylized facts</a>
+              </div>
+              <p className="footnote">{quarterLabel(sample.start)}–{quarterLabel(sample.end)}. The HP trend is estimated separately for each sample and is especially sensitive near its endpoints. <a href="#/methodology">Definitions and limitations</a></p>
           </section>
         )}
         {/* Route 1: Detailed visualizations */}

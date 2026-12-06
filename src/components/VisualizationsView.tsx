@@ -10,7 +10,6 @@ import {
   getCycleSlice,
 } from '../lib/artifact';
 import TimeSeriesChart from './TimeSeriesChart';
-import MomentsTable from './MomentsTable';
 
 export type VisualizationMode = 'detrend' | 'levels' | 'compare_cycles';
 
@@ -47,14 +46,15 @@ export default function VisualizationsView({
   return (
     <div className="viz-container">
       {/* Visualizations Controls Toolbar */}
+      <div className="panel explorer-controls">
       <div className="viz-toolbar">
-        {/* View Mode Switcher */}
-        <div className="selector mode-selector">
-          <legend>View Mode</legend>
+        <fieldset className="selector mode-selector">
+          <legend>View</legend>
           <div className="chips">
             <button
               type="button"
               className={`chip ${mode === 'detrend' ? 'on' : ''}`}
+              aria-pressed={mode === 'detrend'}
               onClick={() => setMode('detrend')}
             >
               Detrending & Cycles
@@ -62,6 +62,7 @@ export default function VisualizationsView({
             <button
               type="button"
               className={`chip ${mode === 'levels' ? 'on' : ''}`}
+              aria-pressed={mode === 'levels'}
               onClick={() => setMode('levels')}
             >
               Economic Levels
@@ -69,15 +70,15 @@ export default function VisualizationsView({
             <button
               type="button"
               className={`chip ${mode === 'compare_cycles' ? 'on' : ''}`}
+              aria-pressed={mode === 'compare_cycles'}
               onClick={() => setMode('compare_cycles')}
             >
               Compare Cycles
             </button>
           </div>
-        </div>
+        </fieldset>
 
-        {/* Sample Switcher */}
-        <div className="selector sample-selector">
+        <fieldset className="selector sample-selector">
           <legend>Sample</legend>
           <div className="chips">
             {SAMPLE_ORDER.map((s) => (
@@ -85,63 +86,58 @@ export default function VisualizationsView({
                 key={s}
                 type="button"
                 className={`chip ${sampleId === s ? 'on' : ''}`}
+                aria-pressed={sampleId === s}
                 onClick={() => onSampleChange(s)}
               >
                 {artifact.sample_definitions[s].name.replace('Sample ', '')}
               </button>
             ))}
           </div>
-        </div>
+        </fieldset>
 
-        {/* Per-Capita vs Aggregate Scale Toggle (only relevant in detrend and levels for quantities) */}
         {mode !== 'compare_cycles' && meta.perCapitaApplicable && (
-          <div className="selector scale-selector">
+          <fieldset className="selector scale-selector">
             <legend>Scale</legend>
             <div className="chips">
               <button
                 type="button"
                 className={`chip ${scale === 'per_capita' ? 'on' : ''}`}
+                aria-pressed={scale === 'per_capita'}
                 onClick={() => setScale('per_capita')}
-                title="Divided by civilian population 16+"
+                title="Divided by civilian noninstitutional population aged 16+"
               >
-                Per Capita (theory standard)
+                Per Capita
               </button>
               <button
                 type="button"
                 className={`chip ${scale === 'aggregate' ? 'on' : ''}`}
+                aria-pressed={scale === 'aggregate'}
                 onClick={() => setScale('aggregate')}
-                title="Aggregate total real level"
               >
-                Aggregate (non-per capita)
+                Aggregate
               </button>
             </div>
-          </div>
+          </fieldset>
         )}
       </div>
 
-      {/* Series Selection Bar */}
-      <div className="selector series-selector-bar">
-        <legend>
-          {mode === 'compare_cycles'
-            ? 'Select up to 4 series to compare HP cycles'
-            : 'Select Analysis Series'}
-        </legend>
+      {mode === 'compare_cycles' ? (
+      <fieldset className="selector">
+        <legend>Variable (up to four)</legend>
         <div className="series-categories-grid">
           {categories.map((cat) => (
             <div key={cat} className="series-category-col">
               <span className="group-label">{cat}</span>
               <div className="chips">
                 {SERIES_ORDER.filter((id) => SERIES_LABELS_FULL[id].category === cat).map((id) => {
-                  const isSelected =
-                    mode === 'compare_cycles' ? compareList.includes(id) : selectedSeries === id;
+                  const isSelected = compareList.includes(id);
                   return (
                     <button
                       key={id}
                       type="button"
                       className={`chip ${isSelected ? 'on' : ''}`}
-                      onClick={() =>
-                        mode === 'compare_cycles' ? onCompareToggle(id) : onSeriesChange(id)
-                      }
+                      aria-pressed={isSelected}
+                      onClick={() => onCompareToggle(id)}
                     >
                       {SERIES_LABELS_FULL[id].short}
                     </button>
@@ -151,6 +147,15 @@ export default function VisualizationsView({
             </div>
           ))}
         </div>
+      </fieldset>
+      ) : (
+        <label className="variable-select">
+          <span>Variable</span>
+          <select value={selectedSeries} onChange={(e) => onSeriesChange(e.target.value as SeriesId)}>
+            {SERIES_ORDER.map((id) => <option key={id} value={id}>{SERIES_LABELS_FULL[id].short}</option>)}
+          </select>
+        </label>
+      )}
       </div>
 
       {/* View 1: Detrending & Cycles (Dual Panel: Log Data + Trend, then Cycle) */}
@@ -168,10 +173,10 @@ export default function VisualizationsView({
             <div className="panel chart-panel">
               <div className="panel-head">
                 <h3>
-                  {meta.full} — {isRate ? 'Quarterly Rate' : scale === 'aggregate' ? 'Aggregate Log Level' : 'Per-Capita Log Level'} &amp; Trend
+                  {meta.full} — {isRate ? 'Quarterly Rate' : 'Log Level'} &amp; Trend
                 </h3>
                 <p className="muted">
-                  {sampleDef.name} ({sampleDef.start} to {sampleDef.end}) · {scale === 'aggregate' ? 'Secular trend (HP trend + population trend)' : 'HP filter λ = 1600 re-estimated within sample'}.
+                  {sampleDef.name} · {meta.perCapitaApplicable && scale === 'aggregate' ? 'The overlay adds log population to the per-capita HP trend; it is not a separate aggregate HP fit.' : 'HP trend estimated within this sample (λ = 1600).'}
                 </p>
               </div>
 
@@ -187,7 +192,7 @@ export default function VisualizationsView({
               <div className="panel-head">
                 <h3>{meta.short} — Business-Cycle Component</h3>
                 <p className="muted">
-                  Cycle = {isRate ? 'Rate deviation from trend' : 'ln(Level) minus HP trend'}. Centered around mean 0.
+                  Zero marks the estimated trend. {meta.perCapitaApplicable && scale === 'aggregate' ? 'This is the same per-capita HP cycle shown at per-capita scale.' : ''}
                 </p>
               </div>
 
@@ -222,12 +227,6 @@ export default function VisualizationsView({
               </p>
             </div>
 
-            {!meta.perCapitaApplicable && (
-              <p className="footnote callout" style={{ margin: '0 0 12px 0' }}>
-                Note: {meta.short} is an intensive rate / index (independent of population). The per-capita vs aggregate toggle is disabled for this series.
-              </p>
-            )}
-
             <TimeSeriesChart slices={[slice]} unitLabel={slice.unit} height={340} />
 
             <p className="footnote">
@@ -248,7 +247,7 @@ export default function VisualizationsView({
             <div className="panel-head">
               <h3>Comparative Business Cycles ({compareList.length} series)</h3>
               <p className="muted">
-                HP cyclical deviations around trend for {sampleDef.name}. All cycles are centered at zero.
+                {sampleDef.name} · Zero marks the estimated trend.
               </p>
             </div>
 
@@ -265,9 +264,6 @@ export default function VisualizationsView({
               height={360}
             />
 
-            <p className="footnote">
-              Click series in the selector above to add or remove them from the overlay (up to 4 series).
-            </p>
           </div>
         );
       })()}
@@ -275,17 +271,11 @@ export default function VisualizationsView({
       <p className="footnote">
         HP trends and cycles are sensitive to the sample window, especially near endpoints. Recent deviations can change as new observations arrive. These estimates are not a recession chronology or a causal decomposition.
       </p>
-      {(selectedSeries === 'real_rate' || (mode === 'compare_cycles' && compareList.includes('real_rate'))) && (
+      {(mode === 'compare_cycles' ? compareList.includes('real_rate') : selectedSeries === 'real_rate') && (
         <p className="callout warn">Real-rate results are provisional: the Treasury input’s original monthly-to-quarterly convention is unverified. The ex-post rate uses realized next-quarter GDP-deflator inflation. See Methodology &amp; Provenance for the exact construction.</p>
       )}
 
-      {/* Relevant Moments for the selected series */}
-      <MomentsTable
-        artifact={artifact}
-        sampleId={sampleId}
-        highlight={mode === 'compare_cycles' ? compareList : [selectedSeries]}
-        onPickSeries={(id) => onSeriesChange(id)}
-      />
+      <p><a href="#/moments">See the moments table →</a></p>
     </div>
   );
 }
